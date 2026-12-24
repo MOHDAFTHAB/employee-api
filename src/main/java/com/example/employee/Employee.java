@@ -2,6 +2,7 @@ package com.example.employee;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "employees")
@@ -29,8 +30,27 @@ public class Employee {
     public void setSalary(String salary) { this.salary = salary; }
     public String getPaidSalary() { return paidSalary; }
     public void setPaidSalary(String paidSalary) { this.paidSalary = paidSalary; }
-    public String getPending() { return pending; }
+    public String getPending() { return calculatePending(); }
     public void setPending(String pending) { this.pending = pending; }
     public String getOverTime() { return overTime; }
     public void setOverTime(String overTime) { this.overTime = overTime; }
+
+    @PrePersist
+    @PreUpdate
+    private void storePending() {
+        pending = calculatePending();
+    }
+
+    private String calculatePending() {
+        try {
+            return toNumber(salary).subtract(toNumber(paidSalary)).toPlainString();
+        } catch (NumberFormatException ex) {
+            return ""; // salary or paid is not a number
+        }
+    }
+
+    private static BigDecimal toNumber(String value) {
+        if (value == null || value.isBlank()) return BigDecimal.ZERO;
+        return new BigDecimal(value.replace(",", "").trim());
+    }
 }

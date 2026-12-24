@@ -28,6 +28,22 @@ public class EmployeeController {
 
     @GetMapping("/{id}")
     public Employee one(@PathVariable Long id) {
+        return find(id);
+    }
+
+    @PutMapping("/{id}")
+    public Employee update(@PathVariable Long id, @Valid @RequestBody Employee data) {
+        Employee e = find(id);
+        e.setName(data.getName());
+        e.setRole(data.getRole());
+        e.setSalary(data.getSalary());
+        e.setPaidSalary(data.getPaidSalary());
+        e.setPending(data.getPending());
+        e.setOverTime(data.getOverTime());
+        return employees.save(e);
+    }
+
+    private Employee find(Long id) {
         return employees.findById(id).orElseThrow(
                 () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Employee not found"));
     }

@@ -6,6 +6,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import java.math.BigDecimal;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
@@ -28,6 +29,16 @@ public class Alerts {
     @Scheduled(cron = "0 0 8 * * *", zone = "Asia/Dubai")
     public void daily() {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Dubai"));
+        List<String> lines = due(today, true);
+        for (Attendance a : days.findByWorkDate(today.minusDays(1))) {
+            if (a.checkOut == null) lines.add(a.employee.name + " did not check out yesterday");
+            else if (!Boolean.TRUE.equals(a.approved) && Duration.between(a.checkIn, a.checkOut).toMinutes() != 540)
+                lines.add(a.employee.name + " worked " + hours(Duration.between(a.checkIn, a.checkOut).toMinutes()) + " h yesterday (standard 9 with lunch)");
+        }
+        if (!lines.isEmpty()) send("Al Masaa alerts " + today, String.join("\n", lines));
+    }
+
+    public List<String> due(LocalDate today, boolean scheduled) {
         DayOfWeek day = today.getDayOfWeek();
         List<String> lines = new ArrayList<>();
         for (Entry c : entries.findByKind("CHEQUE"))
@@ -38,15 +49,10 @@ public class Alerts {
             long left = ChronoUnit.DAYS.between(today, s.dueDate);
             boolean soon = left <= 30 && Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY).contains(day);
             boolean later = left > 30 && left <= 60 && (day == DayOfWeek.MONDAY || day == DayOfWeek.THURSDAY);
-            if (soon || later)
+            if (scheduled ? soon || later : left <= 60)
                 lines.add("Site " + s.name + " due " + s.dueDate + (left < 0 ? " (OVERDUE)" : " (" + left + " days left)"));
         }
-        for (Attendance a : days.findByWorkDate(today.minusDays(1))) {
-            if (a.checkOut == null) lines.add(a.employee.name + " did not check out yesterday");
-            else if (!Boolean.TRUE.equals(a.approved) && Duration.between(a.checkIn, a.checkOut).toMinutes() != 540)
-                lines.add(a.employee.name + " worked " + hours(Duration.between(a.checkIn, a.checkOut).toMinutes()) + " h yesterday (standard 9 with lunch)");
-        }
-        if (!lines.isEmpty()) send("Al Masaa alerts " + today, String.join("\n", lines));
+        return lines;
     }
 
     @Scheduled(cron = "0 30 8 * * MON", zone = "Asia/Dubai")
@@ -76,18 +82,26 @@ public class Alerts {
         send("Al Masaa weekly report", text.toString());
     }
 
-    public boolean send(String subject, String text) {
-        if (key.isBlank()) return false;
+    /** Returns null when sent, otherwise the reason it failed. */
+    public String send(String subject, String text) {
+        if (key.isBlank()) return "BREVO_API_KEY is not set on the backend service";
+        List<Map<String, String>> people = new ArrayList<>(entries.findByKind("EMAIL").stream()
+                .filter(e -> e.name != null && e.name.contains("@"))
+                .map(e -> Map.of("email", e.name.trim())).toList());
+        if (people.isEmpty()) people.add(Map.of("email", to));
         try {
             RestClient.create().post().uri("https://api.brevo.com/v3/smtp/email")
-                    .header("api-key", key).contentType(MediaType.APPLICATION_JSON)
+                    .header("api-key", key.trim()).contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("sender", Map.of("email", from, "name", "Al Masaa"),
-                            "to", List.of(Map.of("email", to)), "subject", subject, "textContent", text))
+                            "to", people, "subject", subject, "textContent", text))
                     .retrieve().toBodilessEntity();
-            return true;
+            return null;
+        } catch (RestClientResponseException e) {
+            System.err.println("Email failed: " + e.getResponseBodyAsString());
+            return "Brevo: " + e.getResponseBodyAsString();
         } catch (Exception e) {
             System.err.println("Email failed: " + e.getMessage());
-            return false;
+            return e.getMessage();
         }
     }
 

@@ -1,11 +1,15 @@
+com\example\employee\Entry.class
+com\example\employee\EntryRepository.class
 com\example\employee\Api$Row.class
 com\example\employee\Api$Session.class
+com\example\employee\Alerts.class
 com\example\employee\Api.class
 com\example\employee\Employee.class
 com\example\employee\Expense.class
 com\example\employee\Attendance.class
 com\example\employee\ExpenseRepository.class
 com\example\employee\EmployeeRepository.class
+com\example\employee\EntryApi.class
 com\example\employee\AttendanceRepository.class
 com\example\employee\Api$Times.class
 com\example\employee\EmployeeApplication.class

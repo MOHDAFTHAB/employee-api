@@ -84,7 +84,10 @@ public class Alerts {
 
     /** Returns null when sent, otherwise the reason it failed. */
     public String send(String subject, String text) {
-        if (key.isBlank()) return "BREVO_API_KEY is not set on the backend service";
+        if (key.isBlank()) return "Key not set. Service: " + System.getenv("RAILWAY_SERVICE_NAME")
+                + ", domain: " + System.getenv("RAILWAY_PUBLIC_DOMAIN")
+                + ", mail variables: " + System.getenv().keySet().stream()
+                .filter(k -> k.contains("BREVO") || k.contains("MAIL")).toList();
         List<Map<String, String>> people = new ArrayList<>(entries.findByKind("EMAIL").stream()
                 .filter(e -> e.name != null && e.name.contains("@"))
                 .map(e -> Map.of("email", e.name.trim())).toList());
